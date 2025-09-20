@@ -3,6 +3,7 @@
 """
 Script per tradurre file SRT dall'inglese all'italiano
 Traduce tutti i file .srt nella directory corrente e crea nuovi file .ita.srt
+Con funzionalità di resume: riprende dal file successivo all'ultimo tradotto
 """
 
 import os
@@ -149,30 +150,68 @@ class TraduttoreSRT:
             print(f"❌ Errore durante la traduzione di {percorso_file}: {str(e)}")
             return False
     
+    def file_gia_tradotto(self, percorso_file: str) -> bool:
+        """
+        Verifica se un file è già stato tradotto controllando se esiste il file .ita.srt corrispondente
+        
+        Args:
+            percorso_file (str): Percorso del file SRT originale
+            
+        Returns:
+            bool: True se il file è già stato tradotto, False altrimenti
+        """
+        nome_file = os.path.basename(percorso_file)
+        nome_senza_ext = os.path.splitext(nome_file)[0]
+        file_tradotto = os.path.join(self.directory_output, f"{nome_senza_ext}.ita.srt")
+        return os.path.exists(file_tradotto)
+    
     def trova_file_srt(self, directory: str = ".") -> List[str]:
         """
-        Trova tutti i file .srt nella directory specificata
+        Trova tutti i file .srt nella directory specificata, escludendo quelli già tradotti
         
         Args:
             directory (str): Directory da cercare (default: directory corrente)
             
         Returns:
-            List[str]: Lista dei percorsi dei file SRT trovati
+            List[str]: Lista dei percorsi dei file SRT da tradurre
         """
         file_srt = []
         for file in os.listdir(directory):
             if file.lower().endswith('.srt') and not file.lower().endswith('.ita.srt'):
-                file_srt.append(os.path.join(directory, file))
+                percorso_completo = os.path.join(directory, file)
+                file_srt.append(percorso_completo)
         
         return sorted(file_srt)
     
+    def filtra_file_da_tradurre(self, file_srt: List[str]) -> Tuple[List[str], List[str]]:
+        """
+        Filtra i file SRT separando quelli già tradotti da quelli da tradurre
+        
+        Args:
+            file_srt (List[str]): Lista di tutti i file SRT
+            
+        Returns:
+            Tuple[List[str], List[str]]: (file_da_tradurre, file_gia_tradotti)
+        """
+        file_da_tradurre = []
+        file_gia_tradotti = []
+        
+        for file in file_srt:
+            if self.file_gia_tradotto(file):
+                file_gia_tradotti.append(file)
+            else:
+                file_da_tradurre.append(file)
+        
+        return file_da_tradurre, file_gia_tradotti
+    
     def traduci_tutti_i_file(self, directory: str = "."):
         """
-        Traduce tutti i file SRT nella directory specificata
+        Traduce tutti i file SRT nella directory specificata, con funzionalità di resume
         
         Args:
             directory (str): Directory contenente i file SRT (default: directory corrente)
         """
+        print("🎬 Traduttore SRT - Sottotitoli Automatici")
         print("🚀 Avvio traduttore SRT - Inglese → Italiano")
         print("=" * 50)
         
@@ -180,24 +219,39 @@ class TraduttoreSRT:
         self.crea_directory_output()
         
         # Trova tutti i file SRT
-        file_srt = self.trova_file_srt(directory)
+        tutti_file_srt = self.trova_file_srt(directory)
         
-        if not file_srt:
+        if not tutti_file_srt:
             print("❌ Nessun file .srt trovato nella directory corrente")
             return
         
-        print(f"📁 Trovati {len(file_srt)} file SRT da tradurre:")
-        for file in file_srt:
-            print(f"   • {os.path.basename(file)}")
+        # Filtra i file già tradotti da quelli da tradurre
+        file_da_tradurre, file_gia_tradotti = self.filtra_file_da_tradurre(tutti_file_srt)
         
-        print("\n🔄 Inizio traduzione...")
+        print(f"📁 Trovati {len(tutti_file_srt)} file SRT totali:")
         
-        # Traduce ogni file
-        successi = 0
+        if file_gia_tradotti:
+            print(f"✅ File già tradotti: {len(file_gia_tradotti)}")
+            for file in file_gia_tradotti:
+                print(f"   ✓ {os.path.basename(file)}")
+        
+        if file_da_tradurre:
+            print(f"🔄 File da tradurre: {len(file_da_tradurre)}")
+            for file in file_da_tradurre:
+                print(f"   • {os.path.basename(file)}")
+        else:
+            print("\n🎉 Tutti i file sono già stati tradotti!")
+            print(f"📁 File tradotti disponibili in: {self.directory_output}/")
+            return
+        
+        print(f"\n🔄 Inizio traduzione dei file rimanenti...")
+        
+        # Traduce solo i file non ancora tradotti
+        successi = len(file_gia_tradotti)  # Conta anche quelli già tradotti
         fallimenti = 0
         
-        for i, file_srt in enumerate(file_srt, 1):
-            print(f"\n[{i}/{len(file_srt)}] " + "=" * 40)
+        for i, file_srt in enumerate(file_da_tradurre, 1):
+            print(f"\n[{i}/{len(file_da_tradurre)}] " + "=" * 40)
             
             if self.traduci_file_srt(file_srt):
                 successi += 1
@@ -208,11 +262,16 @@ class TraduttoreSRT:
         print("\n" + "=" * 50)
         print("📊 RIEPILOGO TRADUZIONE")
         print(f"✅ File tradotti con successo: {successi}")
+        if len(file_gia_tradotti) > 0:
+            print(f"   └─ Di cui già presenti: {len(file_gia_tradotti)}")
+            print(f"   └─ Tradotti ora: {successi - len(file_gia_tradotti)}")
         print(f"❌ File con errori: {fallimenti}")
         print(f"📁 File salvati in: {self.directory_output}/")
         
         if successi > 0:
             print("\n🎉 Traduzione completata!")
+            if len(file_da_tradurre) > 0:
+                print("💡 Suggerimento: Se il programma si interrompe, riavvialo - riprenderà automaticamente dal file successivo!")
         else:
             print("\n⚠️  Nessun file è stato tradotto correttamente.")
 
@@ -220,7 +279,8 @@ class TraduttoreSRT:
 def main():
     """Funzione principale"""
     print("🎬 Traduttore SRT - Sottotitoli Automatici")
-    print("Traduce automaticamente i sottotitoli dall'inglese all'italiano\n")
+    print("Traduce automaticamente i sottotitoli dall'inglese all'italiano")
+    print("💡 Funzionalità RESUME: riprende automaticamente dal file successivo all'ultimo tradotto\n")
     
     # Crea il traduttore
     traduttore = TraduttoreSRT(lingua_destinazione='it', pausa_tra_richieste=0.5)
